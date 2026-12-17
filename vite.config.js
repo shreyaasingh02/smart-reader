@@ -14,5 +14,8 @@ export default defineConfig({
         changeOrigin: true,
       },
     },
+    allowedHosts: [
+      'duty-rippling-serotonin.ngrok-free.dev'
+    ]
   },
 })

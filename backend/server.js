@@ -1,3 +1,6 @@
+const dns = require("dns");
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
+
 require("dotenv").config();
 console.log("JWT SECRET EXISTS:", !!process.env.JWT_SECRET);
 const express = require("express");
@@ -7,7 +10,7 @@ const supabase = require("./supabase");
 const bookRoutes = require("./routes/bookRoutes");
 const Book = require("./models/Book")
 const authRoutes = require("./routes/auth")
-
+const activityRoutes = require("./routes/activityRoutes")
 
 const app = express(); // now app contains our backend application. express() creates are express application.
 
@@ -16,6 +19,13 @@ app.use(cors()); // it tells allow request coming form other origins
 app.use(express.json()); // this tells express that if frontend(react) send JSON data understand it
 app.use("/api/books", bookRoutes);
 app.use("/api/auth", authRoutes);
+app.use("/api/activity", activityRoutes);
+
+// Friendly JSON errors (e.g. wrong file type, file too large)
+app.use((err, req, res, next) => {
+    console.log("Request error:", err.message);
+    res.status(err.status || 400).json({ message: err.message || "Request failed" });
+});
 
 
 mongoose.connect(process.env.MONGO_URI)

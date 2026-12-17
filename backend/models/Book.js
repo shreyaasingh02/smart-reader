@@ -72,6 +72,11 @@ const bookSchema = new mongoose.Schema({
     coverPath: { type: String, required: true },
     uploadedAt: { type: Date, default: Date.now },
     lastPage: { type: Number, default: 1 },
+    maxPageRead: { type: Number, default: 0 },      // furthest page reached (used to count new pages per day)
+    lastReadAt: { type: Date, default: null },
+    readSeconds: { type: Number, default: 0 },      // total time spent in this book
+    startDate: { type: String, default: "" },       // "YYYY-MM-DD", chosen by the reader
+    endDate: { type: String, default: "" },         // "YYYY-MM-DD" finish-by date
     totalPages: { type: Number, default: 0 },
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     highlights: { type: [highlightSchema], default: [] },

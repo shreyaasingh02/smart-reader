@@ -1,26 +1,38 @@
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
 import './App.css'
-import {Book} from './My Components/Book'
-import {SignUp} from './My Components/SignUp'
-import {Login} from './My Components/Login'
-import {Highlight} from './My Components/Highlight'
-import {Notes} from './My Components/Notes'
-import {PrivateComponent} from './My Components/PrivateComponent'
-import { useEffect } from 'react'
+
+import { Book } from './My Components/Book'
+import Home from './My Components/Home'
+import Progress from './My Components/Progress'
+import AppLayout from './cozy/CozyLayout'
+import { SignUp } from './My Components/SignUp'
+import { Login } from './My Components/Login'
+import { PrivateComponent } from './My Components/PrivateComponent'
+
+import { MyLibrary, NotesPage, SearchPage, SettingsPage } from './cozy/Pages'
+
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 
 function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path='/login' element={<Login />}></Route>
-        <Route path='/signup' element={<SignUp />}></Route>
 
-        <Route element={<PrivateComponent /> }>
-          <Route path='/' element={<Book />}></Route>
+        <Route path='/login' element={<Login />} />
+        <Route path='/signup' element={<SignUp />} />
+
+        <Route element={<PrivateComponent />}>
+          {/* One shared layout (sidebar + top bar) for every page */}
+          <Route element={<AppLayout />}>
+            <Route path='/' element={<Home />} />
+            <Route path='/reader' element={<Book />} />
+            <Route path='/progress' element={<Progress />} />
+            <Route path='/library' element={<MyLibrary />} />
+            <Route path='/notes' element={<NotesPage />} />
+            <Route path='/search' element={<SearchPage />} />
+            <Route path='/settings' element={<SettingsPage />} />
+          </Route>
         </Route>
+
       </Routes>
     </BrowserRouter>
   )

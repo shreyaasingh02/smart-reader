@@ -2,6 +2,7 @@ const express = require("express");
 const multer = require("multer");
 const supabase = require("../supabase")
 const Book = require("../models/Book")
+const Activity = require("../models/Activity")
 const authMiddleware = require("../middleware/authMiddleware");
 
 
@@ -9,7 +10,17 @@ const router = express.Router();
 
 
 
-const upload = multer({ storage: multer.memoryStorage() }); // tells when a file arrives temporarily keeps it in a memory
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const cleanDate = (d) => (typeof d === "string" && DATE_RE.test(d) ? d : "");
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 60 * 1024 * 1024 }, // 60 MB per file
+  fileFilter: (req, file, cb) => {
+    const ok = file.fieldname === "pdf" ? file.mimetype === "application/pdf" : file.mimetype.startsWith("image/");
+    cb(ok ? null : new Error("Only PDF files (with an image cover) are allowed"), ok);
+  }
+}); // tells when a file arrives temporarily keeps it in a memory
 
 router.post("/", authMiddleware, upload.fields([{ name: "pdf", maxCount: 1 }, { name: "cover", maxCount: 1 }]), async (req, res) => {
   let pdfPath = null;
@@ -49,12 +60,14 @@ router.post("/", authMiddleware, upload.fields([{ name: "pdf", maxCount: 1 }, { 
     coverPath = coverData.path;
 
     // 3. Create MongoDB document
-    const title = pdf.originalname.replace(/\.pdf$/i, "");
+    const title = (req.body.title || "").trim().slice(0, 200) || pdf.originalname.replace(/\.pdf$/i, "");
 
     const book = new Book({
       title: title,
       pdfPath: pdfPath,
       coverPath: coverPath,
+      startDate: cleanDate(req.body.startDate),
+      endDate: cleanDate(req.body.endDate),
       userId: req.userId
     });
 
@@ -186,32 +199,54 @@ router.delete("/:id", authMiddleware, async (req, res) => {
 
 router.put("/:id/page", authMiddleware, async (req, res) => {
   try {
-    const { pageNumber } = req.body;
+    const pageNumber = parseInt(req.body.pageNumber, 10);
+    if (!Number.isInteger(pageNumber) || pageNumber < 1) {
+      return res.status(400).json({ message: "Invalid page number" });
+    }
+
+    const current = await Book.findOne({ _id: req.params.id, userId: req.userId }).select("maxPageRead totalPages");
+    if (!current) return res.status(404).json({ message: "Book not found" });
+
+    // A page counts as "read" when the reader moves 1-3 pages past their furthest page.
+    // Big jumps (opening an old book, using the page box) update the position but are not counted.
+    const gained = pageNumber - (current.maxPageRead || 0);
+    const counted = gained >= 1 && gained <= 3 ? gained : 0;
 
     const book = await Book.findOneAndUpdate(
-      {
-        _id: req.params.id,
-        userId: req.userId
-      },
-      {
-        lastPage: pageNumber
-      },
-      {
-        new: true
-      }
+      { _id: req.params.id, userId: req.userId },
+      { $set: { lastPage: pageNumber, lastReadAt: new Date() }, $max: { maxPageRead: pageNumber } },
+      { new: true }
     );
 
-    if (!book) {
-      return res.status(404).json({
-        message: "Book not found"
-      });
+    if (counted > 0) {
+      const date = cleanDate(req.body.date) || new Date().toISOString().slice(0, 10);
+      await Activity.findOneAndUpdate(
+        { userId: req.userId, date },
+        { $inc: { pages: counted } },
+        { upsert: true }
+      );
     }
     res.json(book);
+  } catch (error) {
+    console.log("failed updating page", error);
+    res.status(500).json({ message: "Failed to save page" });
   }
-  catch (error) {
-    console.log("failed updating", error)
+});
+
+router.put("/:id/dates", authMiddleware, async (req, res) => {
+  try {
+    const book = await Book.findOneAndUpdate(
+      { _id: req.params.id, userId: req.userId },
+      { startDate: cleanDate(req.body.startDate), endDate: cleanDate(req.body.endDate) },
+      { new: true }
+    );
+    if (!book) return res.status(404).json({ message: "Book not found" });
+    res.json(book);
+  } catch (error) {
+    console.log("Failed saving dates:", error);
+    res.status(500).json({ message: "Failed to save dates" });
   }
-})
+});
 
 router.put("/:id/total-pages", authMiddleware, async (req, res) => {
   try {
@@ -688,4 +723,4 @@ router.delete(
   }
 );
 
-module.exports = router; 
+module.exports = router;

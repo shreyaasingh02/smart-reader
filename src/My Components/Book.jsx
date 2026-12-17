@@ -16,6 +16,9 @@ import { PDFViewer } from "./PDFViewer";
 import { useSearchParams } from "react-router-dom";
 import { FiChevronUp, FiChevronDown } from "react-icons/fi";
 
+import { useReadingPing, localDate } from "../lib/activity";
+import { HIGHLIGHT_COLORS } from "../lib/highlightColors";
+
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
 const API_URL = import.meta.env.VITE_API_URL;
 // taking the first page and converting it into cover page
@@ -206,6 +209,8 @@ export const Book = () => {
     setHighlights(savedHighlights);
     setNotes(savedNotes);
   }, [selectedBook?._id]);
+
+
 
   const handleSelection = () => {
     // Give the browser a moment to finish the native text selection
@@ -1141,31 +1146,50 @@ export const Book = () => {
     }
   };
 
+
   const savePage = async (page) => {
     if (!selectedBook) return;
 
     try {
-      const response = await fetch(`${API_URL}/api/books/${selectedBook._id}/page`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-        body: JSON.stringify({ pageNumber: page }),
-      });
-
-      const data = await response.json();
-      console.log("Page saved:", data);
-
-      setBooks((prevBooks) =>
-        prevBooks.map((book) => (book._id === data._id ? { ...book, lastPage: data.lastPage } : book)),
+      const response = await fetch(
+        `${API_URL}/api/books/${selectedBook._id}/page`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${localStorage.getItem("token")}`,
+          },
+          body: JSON.stringify({
+            pageNumber: page,
+            date: localDate(),
+          }),
+        }
       );
 
-      setSelectedBook((prev) => (prev?._id === data._id ? { ...prev, lastPage: data.lastPage } : prev));
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to save page");
+      }
+
+      setBooks((prevBooks) =>
+        prevBooks.map((book) =>
+          book._id === data._id
+            ? { ...book, lastPage: data.lastPage }
+            : book
+        )
+      );
+
+      setSelectedBook((prev) =>
+        prev?._id === data._id
+          ? { ...prev, lastPage: data.lastPage }
+          : prev
+      );
     } catch (error) {
-      console.log("Failed to save page:", error);
+      console.error("Failed to save page:", error);
     }
   };
+
 
   const handleFileOpen = (book) => {
     // restoredPageRef.current = null;
@@ -1255,12 +1279,12 @@ export const Book = () => {
   };
 
   const logout = () => {
-  localStorage.removeItem("token");
-  localStorage.removeItem("user");
-  localStorage.removeItem("lastBookId");
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    localStorage.removeItem("lastBookId");
 
-  navigate("/login");
-};
+    navigate("/login");
+  };
 
   const removeHighlightFromPdf = (highlightId) => {
     if (!pdfPageRef.current) return;
@@ -1325,407 +1349,76 @@ export const Book = () => {
   };
 
   const user = JSON.parse(localStorage.getItem("user"));
+  const [showReadingDashboard, setShowReadingDashboard] = useState(false);
   const [showSelectionTools, setShowSelectionTools] = useState(true);
 
+  // Reading time is now saved on the server (only while the tab is visible and the reader is active)
+  useReadingPing(selectedBook?._id, true);
+
+  const [zoom, setZoom] = useState(1);
+  const [focus, setFocus] = useState(false);
+
+  useEffect(() => {
+    document.body.classList.toggle("focus", focus);
+    return () => document.body.classList.remove("focus");
+  }, [focus]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") setFocus(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
-    <div className="h-screen bg-[#151515] font-serif text-white overflow-hidden">
-      <div className="flex h-full gap-5">
-        <aside className="hidden md:flex w-[340px] h-full bg-[#202020] flex-col shrink-0">
-          <div className="flex flex-col m-3 gap-6 ">
-            <div className="flex items-center gap-2">
-              <img src="/reader-logo.png" alt="My Library" className="w-8 h-8 object-cover" />
-              <h1 className="text-lg font-lora font-medium"> {user?.name ? `${user.name}'s Library` : "My Library"}</h1>
-            </div>
 
-            <div className="relative flex  bg-[#2D2D2D] h-11 items-center flex-wrap rounded-[10px]">
-              <FiSearch className=" text-[#D9B26F] text-xl w-10 " />
-              <input
-                className="text-lg text-[#B4B4B4] flex-1 outline-none font-inter"
-                id="text"
-                type="search"
-                placeholder="Search your books..."
-                value={search}
-                onChange={(e) => {
-                  handleChange(e.target.value);
-                }}
-              />
-              {search.trim() !== "" && (
-                <div className="absolute top-full mt-2 w-full bg-[#2D2D2D] p-3 left-0 rounded-lg shadow-lg z-10 font-inter">
-                  {filterBook.map((book) => (
-                    <p key={book._id} className="p-2 hover:bg-[#202020] hover:rounded-xl cursor-pointer">
-                      {book.title}
-                    </p>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="flex gap-3 font-inter">
-              <button className="px-5 py-2 rounded-full cursor-pointer hover:bg-[#2E2E2E] text-[#D9B26F] shadow-md">
-                All
-              </button>
-              <button className="px-5 py-2 rounded-full cursor-pointer hover:bg-[#2E2E2E] text-[#D9B26F] shadow-md">
-                PDFs
-              </button>
-              <button className="hidden px-5 py-2 rounded-full cursor-pointer hover:bg-[#2E2E2E] text-[#D9B26F] shadow-md">
-                Notes
-              </button>
-            </div>
-          </div>
-
-          <div className="flex-1 flex flex-col gap-2 overflow-y-auto p-3">
-            {books &&
-              books.map((book) => {
-                const totalPages = book.totalPages || (selectedBook?._id === book._id ? numPages : null);
-                const progress = totalPages ? Math.min(Math.round(((book.lastPage || 1) / totalPages) * 100), 100) : 0;
-
-                return (
-                  <div
-                    key={book._id}
-                    className={`${selectedBook?._id === book._id ? "bg-[#3A3A3A]" : ""} relative group rounded-xl p-3 cursor-pointer hover:bg-[#3A3A3A] transition flex gap-3 items-center`}
-                    onClick={() => {
-                      handleFileOpen(book);
-                    }}
-                  >
-                    <img src={book.coverUrl} alt={book.title} className="w-12 h-16 object-cover rounded-md" />
-                    <div className="flex-1 min-w-0">
-                      <h2 className="text-[#F5E6C8] text-base font-lora leading-5 flex-1 min-w-0 break-words">
-                        {book.title}
-                      </h2>
-                      <div className="mt-2">
-                        <div className="w-full h-[3px] bg-[#151515] rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-[#D9B26F] rounded-full transition-all duration-300"
-                            style={{ width: `${progress}%` }}
-                          />
-                        </div>
-                        <p className="text-[10px] text-[#D9B26F] font-inter text-right mt-1"> {progress}% </p>
-                      </div>
-                    </div>
-                    <RiDeleteBin6Line
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        deleteBook(book._id);
-                      }}
-                      className="absolute top-1 right-2 opacity-0 group-hover:opacity-100 text-lg text-gray-500 hover:text-red-400 cursor-pointer transition"
-                    />
-                  </div>
-                );
-              })}
-          </div>
-
-          <div className="p-3 mb-5">
-            <div className="flex items-center justify-center">
-              <input
-                className="hidden"
-                type="file"
-                accept="application/pdf"
-                ref={fileInputRef}
-                onChange={handleUpload}
-              />
-              <div
-                className="flex text-[#D9B26F] items-center  rounded-[10px] bg-[#2D2D2D] h-11 w-fit p-4 hover:bg-[#2E2E2E] cursor-pointer"
-                onClick={() => fileInputRef.current.click()}
-              >
-                <FiPlus className=" text-[#D9B26F] text-xl w-10 " />
-                <button className="cursor-pointer font-inter">Add New Book</button>
-              </div>
-            </div>
-          </div>
-        </aside>
-
+    <div className="h-full bg-bg font-inter text-ink overflow-hidden">
+      <div className="flex h-full gap-3 md:gap-4">
         <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
-          <div className="hidden md:flex m-4 ">
-            <div className="flex flex-1 items-center ">
-              <FiBookmark
-                className="bg-[#2E2E2E] rounded-[50%] text-[#D9B26F] text-xl w-12 h-full p-3 cursor-pointer"
-                title="Bookmark"
-              />
-            </div>
+          <div className="flex items-center gap-2 md:gap-3 px-3 md:px-2 py-2 md:py-3">
+            <Link to="/" className="shrink-0 rounded-full border border-line bg-panel px-3 py-2 text-sm text-gold" title="Back to library">← Library</Link>
+            <h2 className="flex-1 min-w-0 truncate font-lora text-base md:text-lg">{selectedBook?.title || "Reader"}</h2>
 
-            <div className="flex flex-1 bg-[#202020] font-inter justify-around h-12 rounded-[50px]">
-              <button className="text-[#D9B26F] flex items-center gap-2 cursor-pointer" onClick={prevBtn}>
-                <FiArrowLeft className=" text-[#D9B26F] text-xl w-5 h-full" />
-                <span>Prev</span>
+            <div className="hidden md:flex items-center gap-1 h-11 rounded-full border border-line bg-panel px-2 font-inter">
+              <button className="flex items-center gap-1 px-3 text-gold cursor-pointer" onClick={prevBtn}>
+                <FiArrowLeft /> Prev
               </button>
-
-              <div className="bg-[#151515] flex w-[30%] justify-center items-center rounded-[50px] m-1">
-                <div className="font-mono items-center flex">
-                  <input
-                    className="w-8 items-center flex"
-                    type="number"
-                    value={pageInput}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        goToPage();
-                      }
-                    }}
-                    onChange={(e) => setPageInput(e.target.value)}
-                  />
-                  <span>/ {numPages}</span>
-                </div>
-              </div>
-
-              <button className=" text-[#D9B26F] flex items-center gap-2 cursor-pointer" onClick={nextBtn}>
-                <span>Next</span>
-                <FiArrowRight className=" text-[#D9B26F] text-xl w-5 h-full" />
-              </button>
-            </div>
-
-            <div className="flex-1 text-[#D9B26F] justify-end flex items-center gap-4">
-              <FiSun
-                className="bg-[#2E2E2E] rounded-[50%] text-[#D9B26F] text-xl w-12 h-full p-3 cursor-pointer"
-                title="Brightness"
-              />
-              <div className="relative">
-                <FiUser
-                  className="bg-[#2E2E2E] rounded-[50%] text-[#D9B26F] text-xl w-12 h-full p-3 cursor-pointer"
-                  onClick={() => setProfileMenu(!profileMenu)}
-                  title="profile"
+              <div className="flex items-center gap-1 rounded-full bg-bg px-3 py-1 font-mono">
+                <input
+                  className="w-10 bg-transparent text-center outline-none"
+                  type="number"
+                  value={pageInput}
+                  onKeyDown={(e) => { if (e.key === "Enter") goToPage(); }}
+                  onChange={(e) => setPageInput(e.target.value)}
                 />
-                {profileMenu && (
-                  <div className="absolute right-0 font-inter top-14 w-40 bg-[#2D2D2D] rounded-xl shadow-lg p-2 z-50">
-                    <button className="w-full text-left p-2 rounded-lg hover:bg-[#202020] cursor-pointer">
-                      {" "}
-                      <Link to="/login">Login</Link>{" "}
-                    </button>
-                    <button
-                      className="w-full text-left p-2 rounded-lg hover:bg-[#202020] cursor-pointer"
-                      onClick={logout}
-                    >
-                      {" "}
-                      Logout{" "}
-                    </button>
-                  </div>
-                )}
+                <span className="text-mute">/ {numPages}</span>
               </div>
+              <button className="flex items-center gap-1 px-3 text-gold cursor-pointer" onClick={nextBtn}>
+                Next <FiArrowRight />
+              </button>
             </div>
-          </div>
-          <div className="md:hidden flex items-center justify-between px-4 py-3 bg-[#202020]">
 
+            <div className="flex items-center gap-1 rounded-full border border-line bg-panel px-1 h-11">
+              <button className="h-9 w-9 rounded-full text-gold hover:bg-card" onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.1).toFixed(1)))} title="Zoom out">A−</button>
+              <button className="hidden sm:block min-w-[44px] text-xs text-mute" onClick={() => setZoom(1)} title="Reset zoom">{Math.round(zoom * 100)}%</button>
+              <button className="h-9 w-9 rounded-full text-gold hover:bg-card" onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.1).toFixed(1)))} title="Zoom in">A+</button>
+            </div>
             <button
-              onClick={() => setShowMobileLibrary(true)}
-              className="w-10 h-10 rounded-full bg-[#2E2E2E] flex items-center justify-center"
+              onClick={() => setFocus((f) => !f)}
+              className={`h-11 shrink-0 rounded-full border px-4 text-sm font-medium ${focus ? "border-gold bg-gold text-on" : "border-line bg-panel text-gold"}`}
+              title="Focus mode (Esc to exit)"
             >
-              ☰
+              {focus ? "Exit focus ✕" : "⛶ Focus"}
             </button>
-
-            <h1 className="text-[#F5E6C8] font-lora text-base truncate max-w-[220px]">
-              {selectedBook?.title || "My Library"}
-            </h1>
-
-            {/* Profile */}
-            <div className="relative">
-
-              <FiUser
-                className="bg-[#2E2E2E] rounded-full text-[#D9B26F] w-10 h-10 p-2 cursor-pointer"
-                onClick={() => setProfileMenu(!profileMenu)}
-                title="Profile"
-              />
-
-              {/* Mobile Profile Menu */}
-              {profileMenu && (
-                <div className="absolute right-0 top-12 w-40 bg-[#2D2D2D] rounded-xl shadow-lg p-2 z-[200] font-inter">
-
-                  <button
-                    className="w-full text-left p-2 rounded-lg hover:bg-[#202020] cursor-pointer"
-                    onClick={() => {
-                      setProfileMenu(false);
-                      navigate("/login");
-                    }}
-                  >
-                    Login
-                  </button>
-
-                  <button
-                    className="w-full text-left p-2 rounded-lg hover:bg-[#202020] cursor-pointer"
-                    onClick={() => {
-                      logout();
-                      setProfileMenu(false);
-                    }}
-                  >
-                    Logout
-                  </button>
-
-                </div>
-              )}
-
-            </div>
-
           </div>
+          <div className="md:hidden flex items-center justify-center px-4 py-2 bg-bg">
 
-          {showMobileLibrary && (
-            <div className="md:hidden fixed inset-0 z-[100]">
-
-              {/* Background overlay */}
-              <div
-                className="absolute inset-0 bg-black/50"
-                onClick={() => setShowMobileLibrary(false)}
-              />
-
-              {/* Drawer */}
-              <aside className="absolute left-0 top-0 bottom-0 w-[85%] max-w-[340px] bg-[#202020] flex flex-col shadow-2xl">
-
-                {/* Library header */}
-                <div className="flex items-center justify-between p-4 border-b border-[#353535]">
-
-                  <div className="flex items-center gap-2">
-                    <img
-                      src="/reader-logo.png"
-                      alt="My Library"
-                      className="w-8 h-8 object-cover"
-                    />
-
-                    <h1 className="text-lg font-lora font-medium text-white">
-                      {user?.name
-                        ? `${user.name}'s Library`
-                        : "My Library"}
-                    </h1>
-                  </div>
-
-                  <button
-                    onClick={() => setShowMobileLibrary(false)}
-                    className="w-8 h-8 rounded-full bg-[#2D2D2D] text-[#D9B26F] flex items-center justify-center text-lg cursor-pointer"
-                  >
-                    ×
-                  </button>
-
-                </div>
-
-                {/* Search */}
-                <div className="p-4">
-
-                  <div className="relative flex bg-[#2D2D2D] h-11 items-center rounded-[10px]">
-
-                    <FiSearch className="text-[#D9B26F] text-xl w-10" />
-
-                    <input
-                      className="text-base text-[#B4B4B4] bg-transparent flex-1 outline-none font-inter pr-3"
-                      type="search"
-                      placeholder="Search your books..."
-                      value={search}
-                      onChange={(e) => handleChange(e.target.value)}
-                    />
-
-                  </div>
-
-                </div>
-
-                {/* Book list */}
-                <div className="flex-1 overflow-y-auto px-3">
-
-                  <div className="flex flex-col gap-2">
-
-                    {filterBook.map((book) => {
-
-                      const totalPages =
-                        book.totalPages ||
-                        (selectedBook?._id === book._id
-                          ? numPages
-                          : null);
-
-                      const progress = totalPages
-                        ? Math.min(
-                          Math.round(
-                            ((book.lastPage || 1) /
-                              totalPages) *
-                            100
-                          ),
-                          100
-                        )
-                        : 0;
-
-                      return (
-                        <div
-                          key={book._id}
-                          className={`relative rounded-xl p-3 flex gap-3 items-center cursor-pointer transition ${selectedBook?._id === book._id
-                            ? "bg-[#3A3A3A]"
-                            : "hover:bg-[#2D2D2D]"
-                            }`}
-                          onClick={() => {
-                            handleFileOpen(book);
-                            setShowMobileLibrary(false);
-                          }}
-                        >
-
-                          <img
-                            src={book.coverUrl}
-                            alt={book.title}
-                            className="w-12 h-16 object-cover rounded-md shrink-0"
-                          />
-
-                          <div className="flex-1 min-w-0">
-
-                            <h2 className="text-[#F5E6C8] text-base font-lora leading-5 break-words">
-                              {book.title}
-                            </h2>
-
-                            <div className="mt-2">
-
-                              <div className="w-full h-[3px] bg-[#151515] rounded-full overflow-hidden">
-
-                                <div
-                                  className="h-full bg-[#D9B26F] rounded-full"
-                                  style={{
-                                    width: `${progress}%`,
-                                  }}
-                                />
-
-                              </div>
-
-                              <p className="text-[10px] text-[#D9B26F] font-inter text-right mt-1">
-                                {progress}%
-                              </p>
-
-                            </div>
-
-                          </div>
-
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              deleteBook(book._id);
-                            }}
-                            className="text-gray-500 hover:text-red-400 p-2 cursor-pointer"
-                          >
-                            <RiDeleteBin6Line />
-                          </button>
-
-                        </div>
-                      );
-                    })}
-
-                  </div>
-
-                </div>
-
-                {/* Add book */}
-                <div className="p-4 border-t border-[#353535]">
-
-                  <input className="hidden" type="file" accept="application/pdf" ref={fileInputRef} onChange={handleUpload} />
-
-                  <button
-                    className="w-full flex items-center justify-center gap-2 text-[#202020] rounded-full  bg-[#D9B26F] h-11 hover:bg-[#2E2E2E] cursor-pointer font-inter"
-                    onClick={() => fileInputRef.current.click()}
-                  >
-                    <FiPlus className="text-xl" />
-                    Add New Book
-                  </button>
-
-                </div>
-
-              </aside>
-
-            </div>
-          )}
-
-          <div className="md:hidden flex items-center justify-center px-4 py-2 bg-[#151515]">
-
-            <div className="flex items-center justify-between w-full max-w-[320px] bg-[#202020] rounded-full px-3 py-1">
+            <div className="flex items-center justify-between w-full max-w-[320px] bg-panel rounded-full px-3 py-1">
 
               <button
                 onClick={prevBtn}
-                className="text-[#D9B26F] p-2"
+                className="text-gold p-2"
               >
                 <FiArrowLeft className="text-xl" />
               </button>
@@ -1733,7 +1426,7 @@ export const Book = () => {
               <div className="flex items-center gap-1 font-mono text-sm">
 
                 <input
-                  className="w-8 text-center bg-transparent outline-none text-white"
+                  className="w-8 text-center bg-transparent outline-none text-ink"
                   type="number"
                   value={pageInput}
                   onKeyDown={(e) => {
@@ -1752,7 +1445,7 @@ export const Book = () => {
 
               <button
                 onClick={nextBtn}
-                className="text-[#D9B26F] p-2"
+                className="text-gold p-2"
               >
                 <FiArrowRight className="text-xl" />
               </button>
@@ -1762,17 +1455,17 @@ export const Book = () => {
           </div>
 
           {/* Mobile Highlights & Notes */}
-          <div className="md:hidden px-3 py-2 bg-[#151515] relative">
+          <div className="md:hidden px-3 py-2 bg-bg relative">
 
             {/* Button */}
             <button
               onClick={() => setShowMobileNotes((prev) => !prev)}
-              className="w-full h-10 px-4 rounded-xl bg-[#202020] border border-[#333] flex items-center justify-between text-[#F5E6C8] font-inter text-sm"
+              className="w-full h-10 px-4 rounded-xl bg-panel border border-line flex items-center justify-between text-ink font-inter text-sm"
             >
               <span>Highlights & Notes</span>
 
               <FiChevronDown
-                className={`text-[#D9B26F] transition-transform duration-200 ${showMobileNotes ? "rotate-180" : ""
+                className={`text-gold transition-transform duration-200 ${showMobileNotes ? "rotate-180" : ""
                   }`}
               />
             </button>
@@ -1781,18 +1474,18 @@ export const Book = () => {
             {showMobileNotes && (
               <div className="absolute left-3 right-3 top-full mt-2 z-[80]">
 
-                <div className="bg-[#202020] rounded-2xl border border-[#353535] shadow-[0_10px_35px_rgba(0,0,0,0.55)] overflow-hidden">
+                <div className="bg-panel rounded-2xl border border-line shadow-[0_10px_35px_rgba(0,0,0,0.55)] overflow-hidden">
 
                   {/* Popup Header */}
-                  <div className="flex items-center justify-between px-4 py-3 border-b border-[#353535]">
+                  <div className="flex items-center justify-between px-4 py-3 border-b border-line">
 
-                    <h2 className="text-[#F5E6C8] font-lora text-base font-semibold">
+                    <h2 className="text-ink font-lora text-base font-semibold">
                       Highlights & Notes
                     </h2>
 
                     <button
                       onClick={() => setShowMobileNotes(false)}
-                      className="w-7 h-7 rounded-full bg-[#2D2D2D] flex items-center justify-center text-[#D9B26F] hover:bg-[#3A3A3A]"
+                      className="w-7 h-7 rounded-full bg-card flex items-center justify-center text-gold hover:bg-line"
                     >
                       ×
                     </button>
@@ -1805,8 +1498,8 @@ export const Book = () => {
                     <button
                       onClick={() => setActiveTab("highlight")}
                       className={`flex-1 py-2 rounded-lg text-xs font-inter transition ${activeTab === "highlight"
-                        ? "bg-[#D9B26F] text-[#202020]"
-                        : "bg-[#2D2D2D] text-[#B4B4B4]"
+                        ? "bg-gold text-on"
+                        : "bg-card text-mute"
                         }`}
                     >
                       Highlights
@@ -1815,8 +1508,8 @@ export const Book = () => {
                     <button
                       onClick={() => setActiveTab("notes")}
                       className={`flex-1 py-2 rounded-lg text-xs font-inter transition ${activeTab === "notes"
-                        ? "bg-[#D9B26F] text-[#202020]"
-                        : "bg-[#2D2D2D] text-[#B4B4B4]"
+                        ? "bg-gold text-on"
+                        : "bg-card text-mute"
                         }`}
                     >
                       Notes
@@ -1863,6 +1556,8 @@ export const Book = () => {
             {selectedBook && (
               <PDFViewer
                 pdfUrl={selectedBook.pdfUrl}
+                zoom={zoom}
+                focus={focus}
                 pageNumber={pageNumber}
                 pdfPageRef={pdfPageRef}
                 onDocumentLoadSuccess={onDocumentLoadSuccess}
@@ -1873,54 +1568,22 @@ export const Book = () => {
           </div>
 
 
-          {!showSelectionTools && (
+          {!showReadingDashboard && !showSelectionTools && (
             <button
               onClick={() => setShowSelectionTools(true)}
-              className="fixed bottom-3 left-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-[#2D2D2D] text-[#D9B26F] shadow-lg z-10 flex items-center justify-center hover:bg-[#3A3A3A] transition cursor-pointer"
+              className="fixed bottom-3 left-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-card text-gold shadow-lg z-10 flex items-center justify-center hover:bg-line transition cursor-pointer"
               title="Show selection tools"
             >
               <FiChevronUp className="text-xl" />
             </button>
           )}
-          {showSelectionTools && (
-            <div
-              className="
-      fixed z-50
-      bottom-0 left-0 right-0
-      md:bottom-5 md:left-1/2 md:right-auto md:-translate-x-1/2
-
-      bg-[#202020]
-      font-inter
-
-      rounded-t-[20px]
-      md:rounded-[20px]
-
-      shadow-[0_-8px_25px_rgba(0,0,0,0.35)]
-
-      px-2 pt-3 pb-2
-      md:px-5 md:py-1
-
-      grid grid-cols-4
-      md:flex md:items-center md:justify-center md:gap-9
-    "
-            >
+          {!showReadingDashboard && showSelectionTools && (
+            <div className="fixed z-50 bottom-0 left-0 right-0 md:bottom-5 md:left-1/2 md:right-auto md:-translate-x-1/2 bg-panel font-inter rounded-t-[20px] md:rounded-[20px] shadow-[0_-8px_25px_rgba(0,0,0,0.35)] px-2 pt-3 pb-2 md:px-5 md:py-1 grid grid-cols-4 md:flex md:items-center md:justify-center md:gap-9 ">
 
               {/* Collapse button */}
               <button
                 onClick={() => setShowSelectionTools(false)}
-                className="
-        absolute
-        -top-3 right-3
-        w-6 h-6
-        rounded-full
-        bg-[#3A3A3A]
-        text-[#D9B26F]
-        flex items-center justify-center
-        shadow-md
-        cursor-pointer
-        hover:bg-[#444]
-      "
-              >
+                className=" absolute -top-3 right-3 w-6 h-6 rounded-full bg-line text-gold flex items-center justify-center shadow-md cursor-pointer hover:bg-line ">
                 <FiChevronDown className="text-sm" />
               </button>
 
@@ -1928,26 +1591,13 @@ export const Book = () => {
               {/* Meaning */}
               <div className="relative min-w-0 flex justify-center">
                 <button
-                  className="
-          w-full
-          flex flex-col items-center justify-center
-          gap-1
-          cursor-pointer
-          py-1
-          md:w-auto
-        "
+                  className=" w-full flex flex-col items-center justify-center gap-1 cursor-pointer py-1 md:w-auto "
                   onClick={getMeaning}
                   onMouseDown={(e) => e.preventDefault()}
                 >
-                  <LuNotebookText
-                    className="
-            text-[#D9B26F]
-            text-[22px]
-            md:text-xl
-          "
-                  />
+                  <LuNotebookText className=" text-gold text-[22px] md:text-xl " />
 
-                  <h2 className="text-[12px] md:text-sm text-[#F5E6C8]">
+                  <h2 className="text-[12px] md:text-sm text-ink">
                     Meaning
                   </h2>
                 </button>
@@ -1956,14 +1606,14 @@ export const Book = () => {
                 {showMeaning && (
                   <div className=" fixed left-3 right-3 bottom-[90px] w-auto max-h-[65vh] md:absolute md:left-1/2 md:right-auto md:bottom-full md:mb-3 md:-translate-x-1/2 md:w-80 md:max-h-72 bg-[#242424] border border-[#3A3A3A] rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.45)] z-[100] overflow-hidden ">
 
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-[#353535]">
-                      <h3 className="text-[#D9B26F] text-base font-semibold">
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-line">
+                      <h3 className="text-gold text-base font-semibold">
                         Meaning
                       </h3>
 
                       <button
                         onClick={() => setShowMeaning(false)}
-                        className="text-gray-500 hover:text-gray-200 text-lg cursor-pointer"
+                        className="text-gray-500 hover:text-ink text-lg cursor-pointer"
                       >
                         ×
                       </button>
@@ -1972,7 +1622,7 @@ export const Book = () => {
                     <div className="px-4 py-3 overflow-y-auto max-h-60 custom-scrollbar">
 
                       <div className="mb-4">
-                        <span className="inline-block px-2.5 py-1 rounded-md bg-[#303030] border border-[#444] text-[#E6E6E6] text-sm font-medium">
+                        <span className="inline-block px-2.5 py-1 rounded-md bg-card border border-line text-ink text-sm font-medium">
                           {selectedMeaningText}
                         </span>
                       </div>
@@ -1992,13 +1642,13 @@ export const Book = () => {
                           {meanings.map((item, index) => (
                             <div
                               key={index}
-                              className="border-l-2 border-[#D9B26F] pl-3"
+                              className="border-l-2 border-gold pl-3"
                             >
-                              <p className="text-[#D9B26F] text-xs font-medium italic mb-1">
+                              <p className="text-gold text-xs font-medium italic mb-1">
                                 {item.partOfSpeech}
                               </p>
 
-                              <p className="text-gray-200 text-sm leading-relaxed">
+                              <p className="text-ink text-sm leading-relaxed">
                                 {item.definition}
                               </p>
                             </div>
@@ -2035,36 +1685,28 @@ export const Book = () => {
                   }}
                 >
                   <PiHighlighterCircleBold
-                    className="text-[#D9B26F] text-[22px] md:text-xl"
+                    className="text-gold text-[22px] md:text-xl"
                   />
 
-                  <h2 className="text-[12px] md:text-sm text-[#F5E6C8]">
+                  <h2 className="text-[12px] md:text-sm text-ink">
                     Highlight
                   </h2>
                 </button>
 
                 {/* Highlight colors */}
                 {showColors && (
-                  <div className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 bg-[#202020] p-2 rounded-xl flex gap-2 shadow-lg z-50">
-                    <button
-                      className="w-7 h-7 rounded-full bg-yellow-300 cursor-pointer"
-                      onClick={() => applyHighlight("#FFF176")}
-                    />
-
-                    <button
-                      className="w-7 h-7 rounded-full bg-green-300 cursor-pointer"
-                      onClick={() => applyHighlight("#A5D6A7")}
-                    />
-
-                    <button
-                      className="w-7 h-7 rounded-full bg-blue-300 cursor-pointer"
-                      onClick={() => applyHighlight("#90CAF9")}
-                    />
-
-                    <button
-                      className="w-7 h-7 rounded-full bg-pink-300 cursor-pointer"
-                      onClick={() => applyHighlight("#F48FB1")}
-                    />
+                  <div className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 bg-panel border border-line p-2 rounded-xl flex gap-2 shadow-lg z-50">
+                    {HIGHLIGHT_COLORS.map((c) => (
+                      <button
+                        key={c.hex}
+                        title={c.label}
+                        aria-label={`Highlight as ${c.label}`}
+                        className="w-8 h-8 rounded-full cursor-pointer border-2 border-white/70"
+                        style={{ background: c.hex }}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => applyHighlight(c.hex)}
+                      />
+                    ))}
                   </div>
                 )}
               </div>
@@ -2092,10 +1734,10 @@ export const Book = () => {
                   onMouseDown={(e) => e.preventDefault()}
                 >
                   <PiNotePencilBold
-                    className="text-[#D9B26F] text-[22px] md:text-xl"
+                    className="text-gold text-[22px] md:text-xl"
                   />
 
-                  <h2 className="text-[12px] md:text-sm text-[#F5E6C8]">
+                  <h2 className="text-[12px] md:text-sm text-ink">
                     Notes
                   </h2>
                 </button>
@@ -2105,13 +1747,13 @@ export const Book = () => {
                   <div className=" fixed left-3 right-3 bottom-[90px] w-auto max-h-[65vh] md:absolute md:left-1/2 md:right-auto md:bottom-full md:mb-3 md:-translate-x-1/2 md:w-80 bg-[#242424] border border-[#3A3A3A] rounded-xl shadow-lg z-[100] p-4 ">
 
                     <div className="flex items-center justify-between mb-3">
-                      <h3 className="text-[#D9B26F] font-semibold">
+                      <h3 className="text-gold font-semibold">
                         Add Note
                       </h3>
 
                       <button
                         onClick={() => setShowNoteBox(false)}
-                        className="text-gray-500 hover:text-white text-lg cursor-pointer"
+                        className="text-gray-500 hover:text-ink text-lg cursor-pointer"
                       >
                         ×
                       </button>
@@ -2122,7 +1764,7 @@ export const Book = () => {
                         Selected text
                       </p>
 
-                      <p className="text-sm text-gray-200 bg-[#303030] border border-[#444] rounded-lg p-2">
+                      <p className="text-sm text-ink bg-card border border-line rounded-lg p-2">
                         {selectedTextRef.current}
                       </p>
                     </div>
@@ -2131,12 +1773,12 @@ export const Book = () => {
                       value={noteText}
                       onChange={(e) => setNoteText(e.target.value)}
                       placeholder="Write your note..."
-                      className="w-full h-24 resize-none bg-[#303030] border border-[#444] rounded-lg p-2 text-sm text-white outline-none focus:border-[#D9B26F]"
+                      className="w-full h-24 resize-none bg-card border border-line rounded-lg p-2 text-sm text-ink outline-none focus:border-gold"
                     />
 
                     <button
                       onClick={saveNote}
-                      className="w-full mt-3 py-2 rounded-lg bg-[#D9B26F] text-[#202020] font-medium cursor-pointer hover:opacity-90"
+                      className="w-full mt-3 py-2 rounded-lg bg-gold text-on font-medium cursor-pointer hover:opacity-90"
                     >
                       Save Note
                     </button>
@@ -2161,10 +1803,10 @@ export const Book = () => {
                   onClick={speakSelectedText}
                 >
                   <MdOutlineRecordVoiceOver
-                    className="text-[#D9B26F] text-[22px] md:text-xl"
+                    className="text-gold text-[22px] md:text-xl"
                   />
 
-                  <h2 className="text-[12px] md:text-sm text-[#F5E6C8]">
+                  <h2 className="text-[12px] md:text-sm text-ink">
                     Speak
                   </h2>
                 </button>
@@ -2174,26 +1816,19 @@ export const Book = () => {
           )}
         </main>
 
-        <aside className="hidden md:block w-82 mbs-18 mr-2 mb-2 rounded-[20px] bg-[#202020]">
+        <aside data-notes className="hidden md:block w-80 shrink-0 my-3 mr-3 rounded-[20px] border border-line bg-panel overflow-hidden">
           <div className="flex flex-col m-5 gap-6">
             <h1 className="text-lg font-lora font-semibold">Highlights & Notes</h1>
-            <div className="flex gap-9">
-              <button
-                className="px-9 py-2 rounded-full cursor-pointer hover:bg-[#2E2E2E] text-[#D9B26F] shadow-md font-inter"
-                onClick={() => {
-                  setActiveTab("highlight");
-                }}
-              >
-                Highlights
-              </button>
-              <button
-                className="px-9 py-2 rounded-full cursor-pointer hover:bg-[#2E2E2E] text-[#D9B26F] shadow-md font-inter"
-                onClick={() => {
-                  setActiveTab("notes");
-                }}
-              >
-                Notes
-              </button>
+            <div className="flex gap-2">
+              {[["highlight", "🖍️ Highlights", highlights.length], ["notes", "📝 Notes", notes.length]].map(([key, label, count]) => (
+                <button
+                  key={key}
+                  className={`flex-1 px-3 py-2 rounded-full cursor-pointer font-inter text-sm ${activeTab === key ? "bg-gold text-on font-semibold" : "bg-card text-gold"}`}
+                  onClick={() => setActiveTab(key)}
+                >
+                  {label} {count}
+                </button>
+              ))}
             </div>
 
             {activeTab == "highlight" ? (

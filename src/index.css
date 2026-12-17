@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lora:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap');
 
 @import "tailwindcss";
 
@@ -7,50 +7,117 @@
   --font-inter: "Inter", sans-serif;
 }
 
-/* Width of scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
+/* Colours come from CSS variables so dark and light themes share the same classes */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-mute: var(--mute);
+  --color-line: var(--line);
+  --color-gold: var(--gold);
+  --color-gold2: var(--gold2);
+  --color-on: var(--on);
 }
 
-/* Track */
-::-webkit-scrollbar-track {
-  background: #202020;
+:root {
+  --bg: #14110e;
+  --panel: #1c1814;
+  --card: #221d18;
+  --ink: #f3ebde;
+  --mute: #a1957f;
+  --line: #352d24;
+  --gold: #e8b960;
+  --gold2: #b8832f;
+  --on: #1a1308;
 }
 
-/* Thumb */
-::-webkit-scrollbar-thumb {
-  background: #555;
-  border-radius: 10px;
+:root[data-theme="light"] {
+  --bg: #f6f0e4;
+  --panel: #fbf7ee;
+  --card: #fffdf8;
+  --ink: #2a2118;
+  --mute: #7b6c58;
+  --line: #e6dbc6;
+  --gold: #a8691a;
+  --gold2: #d49a3c;
+  --on: #ffffff;
 }
 
-/* Thumb on hover */
-::-webkit-scrollbar-thumb:hover {
-  background: #777;
+body {
+  background: var(--bg);
+  color: var(--ink);
 }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: var(--panel); }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover { background: var(--mute); }
 
 /* Hide spinner buttons */
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button {
-    -webkit-appearance: none;
-    margin: 0;
+  -webkit-appearance: none;
+  margin: 0;
 }
 
-::highlight(book-highlight-yellow) {
-  background-color: #FFF176;
-  color: #000;
+::highlight(book-highlight-yellow) { background-color: #FFF176; color: #000; }
+::highlight(book-highlight-green) { background-color: #A5D6A7; color: #000; }
+::highlight(book-highlight-blue) { background-color: #90CAF9; color: #000; }
+::highlight(book-highlight-pink) { background-color: #F48FB1; color: #000; }
+::highlight(book-highlight-purple) { background-color: #CE93D8; color: #000; }
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
-::highlight(book-highlight-green) {
-  background-color: #A5D6A7;
-  color: #000;
+html { scroll-behavior: smooth; }
+
+button, input { -webkit-tap-highlight-color: transparent; }
+
+::selection { background: var(--gold); color: #171715; }
+
+/* ---------- Cute little things (home + progress) ---------- */
+.fx { position: absolute; font-size: 26px; cursor: pointer; user-select: none; animation: fl 4s ease-in-out infinite; }
+.f1 { top: 12px; right: 30px; }
+.f2 { top: 78px; right: 120px; animation-delay: -1s; }
+.f3 { top: 14px; right: 210px; animation-delay: -2s; }
+.f4 { bottom: 26px; right: 170px; animation-delay: -3s; }
+.f5 { top: 12px; left: 14px; animation-delay: -1.5s; }
+@keyframes fl { 50% { transform: translateY(-10px) rotate(8deg); } }
+
+.owl { position: absolute; right: 26px; bottom: -24px; font-size: 76px; line-height: 1; z-index: 2; cursor: pointer; animation: peek 4s ease-in-out infinite; }
+@keyframes peek { 50% { transform: translateY(-6px); } }
+.owl:active { animation: hop .5s; }
+@keyframes hop { 40% { transform: translateY(-16px) rotate(-8deg); } }
+.bub { position: absolute; right: 62px; top: -8px; background: var(--ink); color: var(--bg); font: 500 13px Inter, sans-serif; padding: 7px 12px; border-radius: 12px 12px 2px 12px; white-space: nowrap; }
+
+.bm { position: absolute; top: -16px; right: -8px; font-size: 32px; transform-origin: top; animation: wig 2s ease-in-out infinite; }
+@keyframes wig { 50% { transform: rotate(12deg); } }
+
+.worm { position: absolute; top: -26px; font-size: 22px; transform: translateX(-30%); animation: crawl 1.6s ease-in-out infinite; }
+@keyframes crawl { 25% { margin-left: 8px; margin-top: -6px; } 75% { margin-left: 14px; margin-top: -2px; } }
+
+.mascot { font-size: 64px; line-height: 1; animation: peek 3s ease-in-out infinite; }
+
+/* Calendar colours: brighter gold = more reading */
+.lv0 { background: var(--line); }
+.lv1 { background: color-mix(in srgb, var(--gold) 28%, var(--panel)); }
+.lv2 { background: color-mix(in srgb, var(--gold) 55%, var(--panel)); }
+.lv3 { background: color-mix(in srgb, var(--gold) 80%, var(--panel)); }
+.lv4 { background: var(--gold); }
+
+/* Focus mode (reader): hide sidebar, top bar and notes panel */
+.focus [data-shell], .focus [data-notes] { display: none !important; }
+
+@media (max-width: 767px) {
+  .owl { font-size: 56px; right: 14px; }
+  .bub { right: 40px; font-size: 12px; }
+  .fx { font-size: 20px; }
 }
 
-::highlight(book-highlight-blue) {
-  background-color: #90CAF9;
-  color: #000;
-}
-
-::highlight(book-highlight-pink) {
-  background-color: #F48FB1;
-  color: #000;
+@media (prefers-reduced-motion: reduce) {
+  .fx, .owl, .bm, .worm, .mascot { animation: none; }
 }

@@ -1,97 +1,85 @@
 const express = require("express");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
 const User = require("../models/User");
-const jwt = require("jsonwebtoken")
 const authMiddleware = require("../middleware/authMiddleware");
 
 const router = express.Router();
-// this is where frontend talks to mongoDb directly
+
+const isHash = (value) => /^\$2[aby]\$/.test(value || "");
+const makeToken = (user) => jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: "7d" });
+const publicUser = (user) => ({ _id: user._id, name: user.name, email: user.email });
+
 router.post("/signup", async (req, res) => {
-    console.log("🔥 SIGNUP ROUTE HIT");
-    console.log(req.body);
     try {
-        const { name, email, password } = req.body;
+        const name = (req.body.name || "").trim();
+        const email = (req.body.email || "").trim().toLowerCase();
+        const password = req.body.password || "";
 
         if (!name || !email || !password) {
-            return res.status(400).json({ message: "Name, Email and passwords are required" })
-            alert("The following fields are required!");
+            return res.status(400).json({ message: "Name, email and password are required" });
+        }
+        if (password.length < 6) {
+            return res.status(400).json({ message: "Password must be at least 6 characters" });
         }
 
-        const user = new User({ name, email, password });
-        await user.save();
+        const user = await new User({ name, email, password: await bcrypt.hash(password, 10) }).save();
 
-        res.status(200).json({
-            message: "User registered successfully"
-        });
+        // Log the new reader in straight away
+        res.status(201).json({ message: "User registered successfully", token: makeToken(user), user: publicUser(user) });
+    } catch (error) {
+        if (error.code === 11000) {
+            return res.status(409).json({ message: "This email is already registered" });
+        }
+        console.log("Signup problem:", error.message);
+        res.status(500).json({ message: "Something went wrong" });
     }
-    catch (error) {
-        console.log("something went wrong", error);
-        res.status(500).json({
-            message: "Something went wrong"
-        });
-    }
-})
+});
 
 router.post("/login", async (req, res) => {
     try {
-        const { email, password } = req.body;
+        const email = (req.body.email || "").trim();
+        const password = req.body.password || "";
 
         if (!email || !password) {
-            return res.status(400).json({ message: "Email and passwords are required" })
-            alert("Email and passwords are required")
+            return res.status(400).json({ message: "Email and password are required" });
         }
-        let user = await User.findOne({ email })
-        if (!user) {
-            return res.status(404).json({ message: "User not found!" })
-            alert("User not found!");
-        }
-        if (user.password !== password) {
-            return res.status(401).json({ message: "Invalid password" })
-            alert("Invalid Password!");
-        }
-        console.log("User verified:", user.email);
-        console.log("JWT secret exists:", !!process.env.JWT_SECRET);
-        const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, { expiresIn: "7d" });
-        console.log("JWT CREATED");
-        res.status(200).json({
-            message: "Login successful",
-            token: token,
-            user: {
-                _id: user._id,
-                name: user.name,
-                email: user.email
+
+        // Old accounts may have been saved with the email exactly as typed, so try both
+        const user = (await User.findOne({ email })) || (await User.findOne({ email: email.toLowerCase() }));
+
+        let ok = false;
+        if (user) {
+            if (isHash(user.password)) {
+                ok = await bcrypt.compare(password, user.password);
+            } else if (user.password === password) {
+                // Old account with a plain-text password: accept once, then store it safely
+                ok = true;
+                user.password = await bcrypt.hash(password, 10);
+                await user.save();
             }
-        });
+        }
 
+        if (!ok) {
+            return res.status(401).json({ message: "Wrong email or password" });
+        }
 
+        res.status(200).json({ message: "Login successful", token: makeToken(user), user: publicUser(user) });
     } catch (error) {
-        console.log("Login problem", error)
+        console.log("Login problem:", error.message);
+        res.status(500).json({ message: "Something went wrong" });
     }
-})
+});
 
 router.get("/verify", authMiddleware, async (req, res) => {
     try {
         const user = await User.findById(req.userId).select("-password");
-
-        if (!user) {
-            return res.status(404).json({
-                message: "User not found"
-            });
-        }
-
-        res.status(200).json({
-            valid: true,
-            user
-        });
-
+        if (!user) return res.status(404).json({ message: "User not found" });
+        res.status(200).json({ valid: true, user });
     } catch (error) {
-        console.log("Verification error:", error);
-
-        res.status(500).json({
-            message: "Server error"
-        });
+        console.log("Verification error:", error.message);
+        res.status(500).json({ message: "Server error" });
     }
 });
 
-
-
-module.exports = router; 
+module.exports = router;

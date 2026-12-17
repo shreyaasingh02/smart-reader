@@ -7,21 +7,27 @@ export const SignUp = () => {
     const [name, setName] = useState("")
     const [email, setEmail] = useState("")
     const [password, setPassword] = useState("")
+    const [error, setError] = useState("")
     const navigate = useNavigate()
 
     const collectData = async() => {
-        console.log("Data collected")
-        let result = await fetch(`${API_URL}/api/auth/signup`, {
-            method: "POST",
-            body: JSON.stringify({name, email, password}),
-            headers : {
-                'Content-Type' : 'application/json'
-            },
-        })
-        result = await result.json();
-        console.log(result)
-        if(result) {
-            navigate("/")
+        setError("")
+        try {
+            const response = await fetch(`${API_URL}/api/auth/signup`, {
+                method: "POST",
+                body: JSON.stringify({name, email, password}),
+                headers : { 'Content-Type' : 'application/json' },
+            })
+            const result = await response.json()
+            if (response.ok && result.token) {
+                localStorage.setItem("token", result.token)
+                localStorage.setItem("user", JSON.stringify(result.user))
+                navigate("/")
+            } else {
+                setError(result.message || "Could not sign up")
+            }
+        } catch {
+            setError("Could not reach the server")
         }
     }
 
@@ -31,6 +37,7 @@ export const SignUp = () => {
         <input className='inputBox' type='text' value={name} onChange={(e) => setName(e.target.value)} placeholder='Enter your good name'  />
         <input className='inputBox' type='text' value={email} onChange={(e) => setEmail(e.target.value)} placeholder='Enter Email'  />
         <input className='inputBox' type='password' value={password} onChange={(e) => setPassword(e.target.value)} placeholder='Enter Password'  />
+        {error && <p className='text-red-400'>{error}</p>}
         <button className='loginBtn' onClick={collectData}>Register</button>
     </div>
   )

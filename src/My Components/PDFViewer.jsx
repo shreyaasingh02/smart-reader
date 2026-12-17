@@ -8,7 +8,9 @@ export const PDFViewer = memo(function PDFViewer({
   onDocumentLoadSuccess,
   onMouseUp,
   restoreHighlights,
-  onTouchEnd
+  onTouchEnd,
+  zoom = 1,
+  focus = false
 }) {
 
   const [pageWidth, setPageWidth] = useState(1000);
@@ -19,8 +21,9 @@ export const PDFViewer = memo(function PDFViewer({
         // Mobile
         setPageWidth(window.innerWidth - 20);
       } else {
-        // Desktop — keep your existing size
-        setPageWidth(1000);
+        // Desktop — fit between the sidebar and the notes panel (full width in focus mode)
+        const room = focus ? window.innerWidth - 80 : window.innerWidth - 232 - 340 - 40;
+        setPageWidth(Math.max(480, Math.min(1000, room)));
       }
     };
 
@@ -31,7 +34,7 @@ export const PDFViewer = memo(function PDFViewer({
     return () => {
       window.removeEventListener("resize", updatePageWidth);
     };
-  }, []);
+  }, [focus]);
 
   return (
     <div
@@ -46,7 +49,7 @@ export const PDFViewer = memo(function PDFViewer({
       >
         <Page
           pageNumber={pageNumber}
-          width={pageWidth}
+          width={Math.round(pageWidth * zoom)}
           onRenderTextLayerSuccess={restoreHighlights}
         />
       </Document>

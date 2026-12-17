@@ -14,13 +14,13 @@ export const Notes = ({ notes, onDeleteNote, onGoToPage }) => {
 
             notes.map((note) => (
 
-              <div key={note._id} className=" p-3 relative group rounded-lg cursor-default bg-[#2D2D2D] hover:opacity-80 transition-opacity " >
+              <div key={note._id} className=" p-3 relative group rounded-lg cursor-default bg-card hover:opacity-80 transition-opacity " >
 
-                <div onClick={() => onGoToPage(note.pageNumber)} className=" p-2 rounded-lg bg-[#3A3A3A] text-[#E6E6E6] text-[14px] leading-relaxed cursor-pointer hover:bg-[#444] transition " >
+                <div onClick={() => onGoToPage(note.pageNumber)} className=" p-2 rounded-lg bg-line text-ink text-[14px] leading-relaxed cursor-pointer hover:bg-line transition " >
                   {note.selectedText || note.anchor?.text}
                 </div>
 
-                <p className=" text-gray-200 text-[14px] mt-3 leading-relaxed pr-6 "> {note.text} </p>
+                <p className=" text-ink text-[14px] mt-3 leading-relaxed pr-6 "> {note.text} </p>
 
                 <p className=" text-[12px] text-gray-500 mt-2 "> Page {note.pageNumber} </p>
 

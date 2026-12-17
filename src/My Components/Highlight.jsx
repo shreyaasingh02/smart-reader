@@ -1,4 +1,5 @@
 import { RiDeleteBin6Line } from "react-icons/ri";
+import { colorInfo } from "../lib/highlightColors";
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -46,7 +47,7 @@ export const Highlight = ({ highlights, bookId, onDeleteHighlight, onRemoveHighl
                 <div className="p-2 rounded hover:opacity-80 transition-opacity cursor-pointer leading-6 font-lora" onClick={()=>onGoToPage(highlight.pageNumber)} style={{backgroundColor: highlight.color, color: "#000"}}>
                   {highlight.text}
                 </div>
-                <p className="text-xs text-gray-500 mt-2 font-inter">Page {highlight.pageNumber}</p>
+                <p className="text-xs text-gray-700 mt-2 font-inter">{colorInfo(highlight.color)?.emoji} {colorInfo(highlight.color)?.label || "Highlight"} · Page {highlight.pageNumber}</p>
                 <RiDeleteBin6Line onClick={(e) => { e.stopPropagation(); deleteHighlight(highlight._id) }} className=" absolute bottom-2 right-4 opacity-0 group-hover:opacity-100 text-lg text-gray-500 hover:text-red-400 cursor-pointer transition " />
                 
               </div>
