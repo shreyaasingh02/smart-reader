@@ -38,10 +38,14 @@ const Decor = ({ name }) => {
   return <img className={'cz-decor' + (GLOW.includes(name) ? ' glow' : '') + (hang ? ' hang' : '')} style={{ '--h': h + 'px', '--hang': hang }} src={src} alt="" />
 }
 
+const FILTERS = { All: () => true, Reading: b => b.progress > 0 && b.progress < 100, 'Not started': b => !b.progress, Finished: b => b.progress === 100 }
+const monthText = n => `${n} ${n === 1 ? 'book' : 'books'}`
+
 export default function Library({ books = [], userName, booksThisMonth, onOpen, onAdd, onRemove, shelvesOnly, nowId: nowIdProp }) {
   const { query = '', firstName = 'Reader' } = useOutletContext() || {}
   const ref = useRef(null)
   const [width, setWidth] = useState(1000)
+  const [filter, setFilter] = useState('All')
 
   useEffect(() => {
     const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width))
@@ -50,8 +54,12 @@ export default function Library({ books = [], userName, booksThisMonth, onOpen, 
   }, [])
 
   const nowId = useMemo(() => nowIdProp ?? readingNowId(books), [books, nowIdProp])
-  const shown = books.filter(b => `${b.title} ${b.author || ''}`.toLowerCase().includes(query.toLowerCase()))
   const mobile = width < 600
+  // On a phone the Home page has the All / Reading / Not started / Finished filters (desktop uses My Library)
+  const useFilter = mobile && !shelvesOnly
+  const shown = books
+    .filter(b => (useFilter ? FILTERS[filter](b) : true))
+    .filter(b => `${b.title} ${b.author || ''}`.toLowerCase().includes(query.toLowerCase()))
   const perRow = mobile ? 2 : Math.max(3, Math.min(5, Math.floor((width - 460) / 155)))
 
   // New shelves appear automatically as the book count grows
@@ -67,7 +75,13 @@ export default function Library({ books = [], userName, booksThisMonth, onOpen, 
     <div ref={ref}>
       {!shelvesOnly && <div className="cz-hello cz-mob">
         <div><h2>Hello, {userName || firstName}! ♡</h2><p>Keep reading, keep dreaming ✨</p></div>
-        {booksThisMonth != null && <div className="cz-stat">📊 You’ve read<br />{booksThisMonth} books this month! 🎉</div>}
+        {booksThisMonth != null && <div className="cz-stat">📊 You’ve read<br />{monthText(booksThisMonth)} this month! 🎉</div>}
+      </div>}
+      {!shelvesOnly && booksThisMonth != null && <div className="cz-stat cz-desk">📊 You’ve read {monthText(booksThisMonth)} this month! 🎉</div>}
+      {!shelvesOnly && <div className="cz-mob" style={{ marginBottom: 12 }}>
+        <div className="cz-chips">
+          {Object.keys(FILTERS).map(f => <button type="button" key={f} className={f === filter ? 'on' : ''} onClick={() => setFilter(f)}>{f}</button>)}
+        </div>
       </div>}
       {onAdd && <button type="button" className="cz-add" onClick={onAdd}>+ Add book</button>}
       <div className="cz-case">
@@ -104,6 +118,7 @@ export default function Library({ books = [], userName, booksThisMonth, onOpen, 
       </div>
       {rows.length > 2 && <button type="button" className="cz-more" onClick={() => ref.current.closest('.cz-body, .cz-main').scrollBy({ top: 320, behavior: 'smooth' })}>Scroll for more books ↓</button>}
       {query && !shown.length && <p className="cz-empty">No books match “{query}”.</p>}
+      {useFilter && !query && !shown.length && books.length > 0 && <p className="cz-empty">No books in “{filter}” yet.</p>}
     </div>
   )
 }

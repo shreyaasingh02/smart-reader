@@ -137,8 +137,6 @@ export default function Progress() {
     .filter((x) => x.open)
     .sort((a, z) => lastTouched(z.b) - lastTouched(a.b)); // most recently read first
   const words = opened.reduce((n, x) => n + x.page * 300, 0);
-  const RECENT = 2;
-  const recent = opened.slice(0, RECENT); // only the 2 most recent books are shown here
 
   const buildCells = (fn) => {
     const N = 112;
@@ -217,9 +215,9 @@ export default function Progress() {
       <div className={card}>
         <h3 className="text-xl font-bold md:text-2xl">Books I’m reading</h3>
         {!opened.length && <p className={`${mute} mt-2`}>Open a book from Home and it will appear here.</p>}
-        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {recent.map(({ b, time, page, total, pct, stage }) => (
-            <div key={b._id} className="min-w-0 rounded-2xl border border-line bg-panel p-3 md:p-4">
+        <div className="-mx-1 mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-3 md:gap-4 [scrollbar-width:thin]">
+          {opened.map(({ b, time, page, total, pct, stage }) => (
+            <div key={b._id} className="w-[86%] shrink-0 snap-start rounded-2xl border border-line bg-panel p-3 sm:w-[380px] md:p-4">
               <div className="flex gap-3 md:gap-4">
                 <BookCover book={b} className="h-24 w-16 shrink-0 rounded text-[0px] md:h-28 md:w-[76px]" />
                 <div className="min-w-0 flex-1">
@@ -245,11 +243,7 @@ export default function Progress() {
             </div>
           ))}
         </div>
-        {opened.length > RECENT && (
-          <button type="button" onClick={() => navigate("/library")} className="mt-3 text-sm text-gold underline underline-offset-2">
-            Showing your {RECENT} most recent books · see all {opened.length} in My Library
-          </button>
-        )}
+        {opened.length > 1 && <p className={`${mute} text-xs`}>Swipe sideways to see all your books →</p>}
       </div>
 
       <div className={card}>

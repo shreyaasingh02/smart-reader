@@ -148,3 +148,6 @@ body{background:#1a1210;color:#f5d9bb}
 /* Goals/Progress and other pages: never scroll sideways on a phone */
 .cz-main.cz-page{overflow-x:hidden}
 .cz-page>*{min-width:0;max-width:100%}
+
+/* "You've read N books this month" - also shown on desktop */
+@media (min-width:701px){.cozy .cz-stat.cz-desk{display:inline-block;margin:0 0 14px;padding:8px 16px;border-radius:18px;background:#e9bd94;color:#2a1b16;font-size:1rem}}
