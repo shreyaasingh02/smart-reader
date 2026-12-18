@@ -16,7 +16,7 @@ import { PDFViewer } from "./PDFViewer";
 import { useSearchParams } from "react-router-dom";
 import { FiChevronUp, FiChevronDown } from "react-icons/fi";
 
-import { useReadingPing, localDate } from "../lib/activity";
+import { useReadingPing, localDate, readingNowId, markBookOpened } from "../lib/activity";
 import { HIGHLIGHT_COLORS } from "../lib/highlightColors";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
@@ -130,14 +130,16 @@ export const Book = () => {
 
         setBooks(data);
 
+        // The server decides which book is "being read", so phone and laptop agree.
         const lastBookId =
-          localStorage.getItem("lastBookId");
+          readingNowId(data) || localStorage.getItem("lastBookId");
 
         const lastBook = data.find(
           (book) => book._id === lastBookId
         );
 
         if (lastBook) {
+          localStorage.setItem("lastBookId", lastBook._id);
           setSelectedBook(lastBook);
 
           const page = lastBook.lastPage || 1;
@@ -160,6 +162,7 @@ export const Book = () => {
             "lastBookId",
             firstBook._id
           );
+          markBookOpened(firstBook._id);
         }
 
       } catch (error) {
@@ -218,7 +221,7 @@ export const Book = () => {
     setTimeout(() => {
       const selection = window.getSelection();
 
-      if (!selection || selection.isCollapsed) {
+      if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
         return;
       }
 
@@ -825,63 +828,105 @@ export const Book = () => {
     // restoredPageRef.current = restoreKey;
   }, [pageNumber, selectedBook]);
 
+  // On phones, selecting text with long-press + the drag handles does not fire mouseup/touchend
+  // on the page, so also watch the browser's own "selectionchange" event.
+  const handleSelectionRef = useRef(null);
+  handleSelectionRef.current = handleSelection;
+
+  useEffect(() => {
+    let timer = null;
+    const onChange = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const sel = window.getSelection();
+        const node = sel && sel.rangeCount ? sel.anchorNode : null;
+        const el = node && (node.nodeType === Node.TEXT_NODE ? node.parentElement : node);
+        if (el && el.closest && el.closest(".textLayer")) {
+          handleSelectionRef.current?.();
+        }
+      }, 250);
+    };
+    document.addEventListener("selectionchange", onChange);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("selectionchange", onChange);
+    };
+  }, []);
+
   const speakSelectedText = () => {
-    const text = selectedTextRef.current?.trim();
+    // Prefer the saved selection: on phones, tapping the Speak button can clear the live one.
+    const text = (selectedTextRef.current || window.getSelection()?.toString() || "").trim();
 
     if (!text) {
       console.log("❌ No selected text");
       return;
     }
 
-    if (!window.speechSynthesis) {
-      console.log("❌ Speech synthesis not supported");
+    const synth = window.speechSynthesis;
+
+    if (!synth) {
+      window.alert("Speech is not supported in this browser.");
       return;
     }
 
-    const synth = window.speechSynthesis;
+    const wantLang = /[\u0900-\u097F]/.test(text) ? "hi-IN" : "en-IN";
 
-    console.log("🔊 Speak requested:", text);
+    // Long text is read in short pieces: mobile engines often stop or fail on long utterances.
+    const chunks = (text.replace(/\s+/g, " ").match(/[^.!?।\n]+[.!?।]?\s*/g) || [text])
+      .reduce((out, part) => {
+        const last = out[out.length - 1];
+        if (last && (last + part).length <= 180) out[out.length - 1] = last + part;
+        else out.push(part);
+        return out;
+      }, [])
+      .map((c) => c.trim())
+      .filter(Boolean);
 
-    synth.cancel();
-
-    const speak = () => {
-      const utterance = new SpeechSynthesisUtterance(text);
-
-      utterance.lang = /[\u0900-\u097F]/.test(text)
-        ? "hi-IN"
-        : "en-IN";
-
-      utterance.rate = 0.9;
-      utterance.pitch = 1;
-      utterance.volume = 1;
-
-      utterance.onstart = () => {
-        console.log("✅ Speech started");
-      };
-
-      utterance.onend = () => {
-        console.log("✅ Speech ended");
-      };
-
-      utterance.onerror = (event) => {
-        console.log("❌ Speech error:", event.error);
-      };
-
-      synth.resume();
-      synth.speak(utterance);
+    const pickVoice = () => {
+      const voices = synth.getVoices() || [];
+      const norm = (l) => (l || "").replace("_", "-").toLowerCase();
+      return (
+        voices.find((v) => norm(v.lang) === wantLang.toLowerCase()) ||
+        voices.find((v) => norm(v.lang).startsWith(wantLang.slice(0, 2).toLowerCase())) ||
+        null
+      );
     };
 
-    // Mobile browsers sometimes need the voices
-    // to be loaded before speaking.
-    const voices = synth.getVoices();
+    // attempt 0 asks for the right language/voice; if the phone has none, attempt 1 uses its default voice.
+    const speakAll = (attempt) => {
+      const voice = attempt === 0 ? pickVoice() : null;
+      chunks.forEach((chunk, i) => {
+        const u = new SpeechSynthesisUtterance(chunk);
+        if (voice) {
+          u.voice = voice;
+          u.lang = voice.lang;
+        } else if (attempt === 0) {
+          u.lang = wantLang;
+        }
+        u.rate = 0.9;
+        u.pitch = 1;
+        u.volume = 1;
+        if (i === 0) {
+          u.onerror = (e) => {
+            console.log("❌ Speech error:", e.error);
+            if (attempt === 0 && e.error !== "canceled" && e.error !== "interrupted") {
+              synth.cancel();
+              setTimeout(() => speakAll(1), 80);
+            }
+          };
+        }
+        synth.speak(u);
+      });
+      // Some mobile browsers start in a paused state.
+      if (synth.paused) synth.resume();
+    };
 
-    if (voices.length > 0) {
-      speak();
+    // Chrome on Android ignores speak() called right after cancel(), so wait a moment first.
+    if (synth.speaking || synth.pending || synth.paused) {
+      synth.cancel();
+      setTimeout(() => speakAll(0), 120);
     } else {
-      synth.onvoiceschanged = () => {
-        synth.onvoiceschanged = null;
-        speak();
-      };
+      speakAll(0);
     }
   };
 
@@ -1195,6 +1240,7 @@ export const Book = () => {
     // restoredPageRef.current = null;
     setSelectedBook(book);
     localStorage.setItem("lastBookId", book._id);
+    markBookOpened(book._id);
     const page = book.lastPage || 1;
     setPageNumber(page);
     setPageInput(String(page));
@@ -1801,6 +1847,7 @@ export const Book = () => {
           md:w-auto
         "
                   onClick={speakSelectedText}
+                  onMouseDown={(e) => e.preventDefault()}
                 >
                   <MdOutlineRecordVoiceOver
                     className="text-gold text-[22px] md:text-xl"

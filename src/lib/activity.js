@@ -3,6 +3,46 @@ import { useCallback, useEffect, useState } from "react";
 export const API_URL = import.meta.env.VITE_API_URL || "";
 export const GOAL_SECONDS = 20 * 60;
 
+// When was this book last touched (opened or a page turned) on any device?
+export const lastTouched = (b) =>
+  Math.max(
+    b?.lastOpenedAt ? new Date(b.lastOpenedAt).getTime() : 0,
+    b?.lastReadAt ? new Date(b.lastReadAt).getTime() : 0
+  );
+
+// "Reading now" = the most recently touched book. Comes from the server, so phone and laptop agree.
+export const readingNowId = (books = []) => {
+  const flagged = books.find((b) => b.isReadingNow); // saved in the database
+  if (flagged) return flagged._id;
+  let best = null;
+  let bestTime = 0;
+  for (const b of books) {
+    const t = lastTouched(b);
+    if (t > bestTime) { best = b._id; bestTime = t; }
+  }
+  return best;
+};
+
+// Tell the server this book is now the one being read.
+export const markBookOpened = (id) =>
+  fetch(`${API_URL}/api/books/${id}/open`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+  }).catch(() => {});
+
+// Calls `fn` whenever the tab/app comes back to the foreground (so another device's changes show up).
+export function onBecameVisible(fn) {
+  const h = () => { if (document.visibilityState === "visible") fn(); };
+  document.addEventListener("visibilitychange", h);
+  window.addEventListener("focus", h);
+  const poll = setInterval(h, 15000); // also re-check every 15s while the page is open
+  return () => {
+    clearInterval(poll);
+    document.removeEventListener("visibilitychange", h);
+    window.removeEventListener("focus", h);
+  };
+}
+
 export const authHeaders = (json = true) => ({
   ...(json ? { "Content-Type": "application/json" } : {}),
   Authorization: `Bearer ${localStorage.getItem("token")}`,

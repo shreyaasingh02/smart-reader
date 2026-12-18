@@ -13,6 +13,12 @@ const userSchema = new mongoose.Schema({
   password: {
     type: String,
     required: true
+  },
+  // The book shown with the "Reading now" label. Saved here so every device on this account agrees.
+  readingNowBookId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Book",
+    default: null
   }
 });
 

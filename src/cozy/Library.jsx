@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import { readingNowId } from '../lib/activity'
 import cat from './assets/cat.png'
 import bunny from './assets/bunny.png'
 import mushroom from './assets/mushroom.png'
@@ -37,7 +38,7 @@ const Decor = ({ name }) => {
   return <img className={'cz-decor' + (GLOW.includes(name) ? ' glow' : '') + (hang ? ' hang' : '')} style={{ '--h': h + 'px', '--hang': hang }} src={src} alt="" />
 }
 
-export default function Library({ books = [], userName, booksThisMonth, onOpen, onAdd, onRemove, shelvesOnly }) {
+export default function Library({ books = [], userName, booksThisMonth, onOpen, onAdd, onRemove, shelvesOnly, nowId: nowIdProp }) {
   const { query = '', firstName = 'Reader' } = useOutletContext() || {}
   const ref = useRef(null)
   const [width, setWidth] = useState(1000)
@@ -48,6 +49,7 @@ export default function Library({ books = [], userName, booksThisMonth, onOpen, 
     return () => ro.disconnect()
   }, [])
 
+  const nowId = useMemo(() => nowIdProp ?? readingNowId(books), [books, nowIdProp])
   const shown = books.filter(b => `${b.title} ${b.author || ''}`.toLowerCase().includes(query.toLowerCase()))
   const mobile = width < 600
   const perRow = mobile ? 2 : Math.max(3, Math.min(5, Math.floor((width - 460) / 155)))
@@ -84,7 +86,7 @@ export default function Library({ books = [], userName, booksThisMonth, onOpen, 
                 const pct = Math.round(b.progress || 0)
                 return (
                   <div className="cz-slot" key={b.id || b._id || i}>
-                  {b._id === localStorage.getItem('lastBookId') && <span className="cz-now">📖 Reading now</span>}
+                  {b._id === nowId && <span className="cz-now">📖 Reading now</span>}
                   <button type="button" className="cz-book" onClick={() => onOpen?.(b)} aria-label={`${b.title}, ${pct}% read`}
                     style={{ '--c': COLORS[(r + i) % COLORS.length], color: [1, 3, 5].includes((r + i) % 6) ? '#fbe6cf' : '#2a1b16' }}>
                     {cover ? <img src={cover} alt="" /> : <span className="cz-cover"><b>{b.title}</b><small>{b.author}</small><i>✿ ♡ ✿</i></span>}

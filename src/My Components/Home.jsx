@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { API_URL, authHeaders } from "../lib/activity";
+import { API_URL, authHeaders, markBookOpened, onBecameVisible } from "../lib/activity";
 import AddBookModal from "./AddBookModal";
 import Library from "../cozy/Library";
 
@@ -25,11 +25,13 @@ export default function Home() {
 
   useEffect(() => {
     loadBooks();
+    return onBecameVisible(loadBooks);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const open = (book) => {
+  const open = async (book) => {
     localStorage.setItem("lastBookId", book._id);
+    await markBookOpened(book._id);
     navigate("/reader");
   };
 

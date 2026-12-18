@@ -74,6 +74,7 @@ const bookSchema = new mongoose.Schema({
     lastPage: { type: Number, default: 1 },
     maxPageRead: { type: Number, default: 0 },      // furthest page reached (used to count new pages per day)
     lastReadAt: { type: Date, default: null },
+    lastOpenedAt: { type: Date, default: null },   // when the book was last opened on ANY device (drives "Reading now")
     readSeconds: { type: Number, default: 0 },      // total time spent in this book
     startDate: { type: String, default: "" },       // "YYYY-MM-DD", chosen by the reader
     endDate: { type: String, default: "" },         // "YYYY-MM-DD" finish-by date

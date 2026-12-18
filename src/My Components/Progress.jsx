@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   API_URL, addDays, authHeaders, formatDate, formatTime,
-  getStreaks, getUser, localDate, useActivity,
+  getStreaks, getUser, localDate, useActivity, readingNowId, lastTouched, onBecameVisible,
 } from "../lib/activity";
 import { BookCover } from "./BookCover";
 import { bookTime, } from "../cozy/time";
@@ -20,7 +20,7 @@ const MOOD_REPLY = {
 };
 const DAY = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
-const card = "rounded-3xl border border-line bg-card p-5 md:p-6";
+const card = "min-w-0 rounded-3xl border border-line bg-card p-4 md:p-6";
 const mute = "text-mute";
 const bar = "h-2 overflow-hidden rounded-full bg-line";
 const fill = "block h-full rounded-full bg-gradient-to-r from-gold2 to-gold";
@@ -28,7 +28,7 @@ const fill = "block h-full rounded-full bg-gradient-to-r from-gold2 to-gold";
 // 16 weeks of boxes, aligned to the real weekday. Hover (or tap) a box to see its date.
 function Heatmap({ cells, blanks, onTip }) {
   return (
-    <div className="grid grid-flow-col grid-rows-7 gap-1" style={{ gridAutoColumns: "1fr" }}>
+    <div className="grid w-full min-w-0 grid-flow-col grid-rows-7 gap-[3px] md:gap-1" style={{ gridAutoColumns: "minmax(0, 1fr)" }}>
       {Array.from({ length: blanks }).map((_, i) => <i key={`b${i}`} className="aspect-square" />)}
       {cells.map((c) => (
         <i key={c.date} tabIndex={0}
@@ -68,10 +68,12 @@ export default function Progress() {
   }, []);
 
   useEffect(() => {
-    fetch(`${API_URL}/api/books`, { headers: authHeaders(false) })
+    const load = () => fetch(`${API_URL}/api/books`, { headers: authHeaders(false) })
       .then((r) => (r.status === 401 ? navigate("/login") : r.json()))
       .then((d) => Array.isArray(d) && setBooks(d))
       .catch(() => { });
+    load();
+    return onBecameVisible(load);
   }, [navigate]);
 
   useEffect(() => {
@@ -122,7 +124,7 @@ export default function Progress() {
   const maxSec = Math.max(60, ...week.map((x) => x.seconds));
 
   const who = getUser().email || "guest";
-  const lastId = localStorage.getItem("lastBookId");
+  const lastId = readingNowId(books); // comes from the server, so phone and laptop agree
   const opened = books
     .map((b) => {
       const time = Math.max(b.readSeconds || 0, bookTime(b._id));
@@ -133,8 +135,10 @@ export default function Progress() {
       return { b, time, page, total, pct, stage, open: page > 0 || time > 0 || b._id === lastId };
     })
     .filter((x) => x.open)
-    .sort((a, z) => (z.b._id === lastId) - (a.b._id === lastId));
+    .sort((a, z) => lastTouched(z.b) - lastTouched(a.b)); // most recently read first
   const words = opened.reduce((n, x) => n + x.page * 300, 0);
+  const RECENT = 2;
+  const recent = opened.slice(0, RECENT); // only the 2 most recent books are shown here
 
   const buildCells = (fn) => {
     const N = 112;
@@ -191,16 +195,16 @@ export default function Progress() {
   const mood = today.mood || "";
 
   return (
-    <div className="mx-auto w-full max-w-[1500px] space-y-4 px-4 py-6 md:px-12 md:py-8">
+    <div className="mx-auto w-full min-w-0 max-w-[1500px] space-y-4 overflow-x-hidden px-3 py-4 md:px-12 md:py-8">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {stats.map(([icon, value, label]) => (
-          <div key={label} className={`${card} !p-4`}>
+          <div key={label} className={`${card} min-w-0 !p-3 md:!p-4`}>
             <div className="text-2xl">{icon}</div>
-            <b className="block text-2xl md:text-3xl">{value}</b>
-            <span className={mute}>{label}</span>
+            <b className="block break-words text-xl md:text-3xl">{value}</b>
+            <span className={`${mute} text-sm md:text-base`}>{label}</span>
           </div>
         ))}
-        <div className={`${card} !p-4`}>
+        <div className={`${card} min-w-0 !p-3 md:!p-4`}>
           <span className={mute}>This week’s stickers</span>
           <div className="mt-2 flex flex-wrap gap-1">
             {week.map((w, i) => (
@@ -211,42 +215,47 @@ export default function Progress() {
       </div>
 
       <div className={card}>
-        <h3 className="text-2xl font-bold">Books I’m reading</h3>
+        <h3 className="text-xl font-bold md:text-2xl">Books I’m reading</h3>
         {!opened.length && <p className={`${mute} mt-2`}>Open a book from Home and it will appear here.</p>}
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          {opened.map(({ b, time, page, total, pct, stage }) => (
-            <div key={b._id} className="rounded-2xl border border-line bg-panel p-4">
-              <div className="flex gap-4">
-                <BookCover book={b} className="h-28 w-[76px] shrink-0 rounded text-[0px]" />
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {recent.map(({ b, time, page, total, pct, stage }) => (
+            <div key={b._id} className="min-w-0 rounded-2xl border border-line bg-panel p-3 md:p-4">
+              <div className="flex gap-3 md:gap-4">
+                <BookCover book={b} className="h-24 w-16 shrink-0 rounded text-[0px] md:h-28 md:w-[76px]" />
                 <div className="min-w-0 flex-1">
-                  <b className="block truncate text-xl">{b.title}</b>
+                  <b className="block truncate text-lg md:text-xl">{b.title}</b>
                   {b._id === lastId && <span className="rounded-full bg-gold px-2 text-sm text-on">Reading now</span>}
-                  <div className={mute}>⏱️ Time with this book: {long(time)}</div>
+                  <div className={`${mute} text-sm md:text-base`}>⏱️ Time with this book: {long(time)}</div>
                 </div>
-                <div className="text-center"><div className="text-4xl">{stage[1]}</div><span className={`${mute} text-sm`}>{stage[2]}</span></div>
+                <div className="shrink-0 text-center"><div className="text-3xl md:text-4xl">{stage[1]}</div><span className={`${mute} text-xs md:text-sm`}>{stage[2]}</span></div>
               </div>
               <div className={`${bar} mt-3`}><i className={fill} style={{ width: `${pct}%` }} /></div>
               <div className="mt-2 flex flex-wrap justify-between gap-2">
                 {total ? (<><span>✅ {page} pages read</span><span>📄 {total - page} pages left</span><b>{pct}%</b></>) : <span className={mute}>Open the book once to count its pages</span>}
               </div>
-              <div className="mt-3 flex flex-wrap gap-3">
+              <div className="mt-3 grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
                 {[["Starting date", "startDate"], ["Ending date", "endDate"]].map(([l, k]) => (
-                  <label key={k} className={`flex flex-col text-sm ${mute}`}>{l}
+                  <label key={k} className={`flex min-w-0 flex-col text-sm ${mute}`}>{l}
                     <input type="date" value={(b[k] || "").slice(0, 10)} onChange={(e) => saveDates(b, { [k]: e.target.value })}
-                      className="rounded-lg border border-line bg-card px-2 py-1 text-ink [color-scheme:dark]" />
+                      className="box-border w-full min-w-0 max-w-full rounded-lg border border-line bg-card px-2 py-1 text-ink [color-scheme:dark]" />
                   </label>
                 ))}
               </div>
-              <div className={`${mute} mt-2`}>{goalText(b, page)}</div>
+              <div className={`${mute} mt-2 break-words text-sm md:text-base`}>{goalText(b, page)}</div>
             </div>
           ))}
         </div>
+        {opened.length > RECENT && (
+          <button type="button" onClick={() => navigate("/library")} className="mt-3 text-sm text-gold underline underline-offset-2">
+            Showing your {RECENT} most recent books · see all {opened.length} in My Library
+          </button>
+        )}
       </div>
 
       <div className={card}>
         <h3 className="text-xl font-bold">Last 7 days</h3>
         <p className={`${mute} text-sm`}>Point at or tap a bar to see the reading time.</p>
-        <div className="mt-4 flex items-end gap-2">
+        <div className="mt-4 flex items-end gap-1 md:gap-2">
           {week.map((w, i) => {
             const text = `${formatDate(w.d)} · ${w.seconds ? long(w.seconds) : "No reading"}`;
             return (
@@ -264,21 +273,22 @@ export default function Progress() {
 
       <div className={card}>
         <h3 className="mb-4 font-lora text-xl font-bold">Reading calendar</h3>
-        <div className="grid gap-8 md:grid-cols-3">
-          <div>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3 md:gap-8">
+          {/* each column can shrink, so nothing pushes the page sideways on a phone */}
+          <div className="min-w-0">
             <div className={`${mute} mb-2.5 font-medium`}>Days you read</div>
             <Heatmap cells={readCal.cells} blanks={readCal.blanks} onTip={showTip} />
             <div className={`${mute} mt-2 flex justify-between text-xs`}><span>From {readCal.from}</span><span>Today</span></div>
           </div>
-          <div>
+          <div className="min-w-0">
             <div className={`${mute} mb-2.5 font-medium`}>Pages per day</div>
             <Heatmap cells={pageCal.cells} blanks={pageCal.blanks} onTip={showTip} />
-            <div className={`${mute} mt-2 flex items-center justify-between gap-2 text-xs`}>
+            <div className={`${mute} mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs`}>
               <span>From {pageCal.from}</span>
               <span className="inline-flex items-center gap-1">Less {[0, 1, 2, 3, 4].map((l) => <i key={l} className={`lv${l} inline-block h-3 w-3 rounded-[3px]`} />)} More</span>
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <div className={`${mute} mb-2.5 font-medium`}>How did reading feel?</div>
             <div className="mb-3 flex flex-wrap gap-2">
               {MOODS.map((m) => (
@@ -300,7 +310,7 @@ export default function Progress() {
 
       <div className={card}>
         <h3 className="mb-4 font-lora text-xl font-bold">Badges</h3>
-        <div className="flex flex-wrap gap-4">
+        <div className="flex flex-wrap gap-3 md:gap-4">
           {badges.map((b) => (
             <div key={b.name} className={`w-24 text-center text-sm ${b.on ? "" : "opacity-40"}`}>
               <b className={`mx-auto mb-1.5 grid h-16 w-16 place-items-center rounded-full border bg-panel text-3xl ${b.on ? "border-gold" : "border-line"}`}>{b.icon}</b>

@@ -3,12 +3,19 @@ const multer = require("multer");
 const supabase = require("../supabase")
 const Book = require("../models/Book")
 const Activity = require("../models/Activity")
+const User = require("../models/User")
 const authMiddleware = require("../middleware/authMiddleware");
 
 
 const router = express.Router();
 
 
+
+// Saves "Reading now" on the account (in MongoDB), so phone and laptop see the same book.
+const setReadingNow = (userId, bookId) =>
+  User.updateOne({ _id: userId }, { $set: { readingNowBookId: bookId } }).catch((e) =>
+    console.log("failed saving reading-now book", e)
+  );
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const cleanDate = (d) => (typeof d === "string" && DATE_RE.test(d) ? d : "");
@@ -99,6 +106,17 @@ router.get("/", authMiddleware, async (req, res) => {
   try {
     const books = await Book.find({ userId: req.userId }).sort({ uploadedAt: -1 });
 
+    // Which book is "Reading now"? The one saved on the account; if none (or it was deleted),
+    // fall back to the most recently opened/read book.
+    const owner = await User.findById(req.userId).select("readingNowBookId");
+    let nowId = owner?.readingNowBookId ? String(owner.readingNowBookId) : null;
+    if (!nowId || !books.some((b) => String(b._id) === nowId)) {
+      const touched = (b) => Math.max(b.lastOpenedAt ? +b.lastOpenedAt : 0, b.lastReadAt ? +b.lastReadAt : 0);
+      const latest = books.reduce((best, b) => (touched(b) > (best ? touched(best) : 0) ? b : best), null);
+      nowId = latest ? String(latest._id) : null;
+    }
+    res.set("Cache-Control", "no-store"); // never serve an old copy to the other device
+
     const booksWithUrls = await Promise.all(
       books.map(async (book) => {
 
@@ -122,6 +140,7 @@ router.get("/", authMiddleware, async (req, res) => {
 
         return {
           ...book.toObject(),
+          isReadingNow: String(book._id) === nowId,
           coverUrl: coverData?.signedUrl || null,
           pdfUrl: pdfData?.signedUrl || null
         };
@@ -197,6 +216,23 @@ router.delete("/:id", authMiddleware, async (req, res) => {
   }
 });
 
+// Marks a book as the one being read right now. Stored on the server so every device agrees.
+router.put("/:id/open", authMiddleware, async (req, res) => {
+  try {
+    const book = await Book.findOneAndUpdate(
+      { _id: req.params.id, userId: req.userId },
+      { $set: { lastOpenedAt: new Date() } },
+      { new: true }
+    ).select("_id lastOpenedAt");
+    if (!book) return res.status(404).json({ message: "Book not found" });
+    await setReadingNow(req.userId, book._id);
+    res.json(book);
+  } catch (error) {
+    console.log("failed marking book opened", error);
+    res.status(500).json({ message: "Failed to mark book as opened" });
+  }
+});
+
 router.put("/:id/page", authMiddleware, async (req, res) => {
   try {
     const pageNumber = parseInt(req.body.pageNumber, 10);
@@ -217,6 +253,8 @@ router.put("/:id/page", authMiddleware, async (req, res) => {
       { $set: { lastPage: pageNumber, lastReadAt: new Date() }, $max: { maxPageRead: pageNumber } },
       { new: true }
     );
+
+    await setReadingNow(req.userId, book._id);
 
     if (counted > 0) {
       const date = cleanDate(req.body.date) || new Date().toISOString().slice(0, 10);
