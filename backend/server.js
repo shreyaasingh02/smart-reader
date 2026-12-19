@@ -5,7 +5,6 @@ require("dotenv").config();
 console.log("JWT SECRET EXISTS:", !!process.env.JWT_SECRET);
 const express = require("express");
 const mongoose = require("mongoose");
-const cors = require("cors");
 const supabase = require("./supabase");
 const bookRoutes = require("./routes/bookRoutes");
 const Book = require("./models/Book")
@@ -14,7 +13,18 @@ const activityRoutes = require("./routes/activityRoutes")
 
 const app = express(); // now app contains our backend application. express() creates are express application.
 
-app.use(cors()); // it tells allow request coming form other origins
+const cors = require("cors");
+
+const allowedOrigins = [
+  "https://smart-reader-front.onrender.com",
+  "http://localhost:5173"
+];
+
+app.use(cors({
+  origin: allowedOrigins,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"]
+}));
 
 app.use(express.json()); // this tells express that if frontend(react) send JSON data understand it
 app.use("/api/books", bookRoutes);
